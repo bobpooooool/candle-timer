@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>양초 타이머</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f0ece6;
+    --card: #ffffff;
+    --brown-dark: #3d2410;
+    --brown-mid: #c4a882;
+    --wax-1: #e8d5b7;
+    --wax-2: #f5e8d0;
+    --wax-3: #ede0c4;
+    --wax-4: #d4b896;
+    --text-primary: #1a1208;
+    --text-muted: #b0a090;
+    --text-hint: #c0b0a0;
+    --border: #ede5d8;
+    --warning: #e05a2b;
+  }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: 28px;
+    width: 300px;
+    padding: 40px 28px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    box-shadow: 0 2px 24px rgba(0,0,0,0.07);
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.4s ease;
+  }
+
+  @keyframes warning-pulse {
+    0%, 100% { box-shadow: 0 0 0 2.5px var(--warning), 0 2px 24px rgba(0,0,0,0.07); }
+    50%       { box-shadow: 0 0 0 5px rgba(224,90,43,0.2), 0 2px 24px rgba(0,0,0,0.07); }
+  }
+  .card.warning { animation: warning-pulse 1.2s ease-in-out infinite; }
+
+  /* 레이블 */
+  .label {
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: var(--text-muted);
+    font-weight: 400;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    width: 100%;
+  }
+
+  /* 칩 */
+  .chips {
+    display: flex;
+    gap: 0;
+    margin-bottom: 28px;
+    transition: opacity 0.3s ease;
+  }
+  .chips.hidden { opacity: 0; pointer-events: none; }
+
+  .chip {
+    padding: 6px 14px 6px 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-muted);
+    border-bottom: 1.5px solid transparent;
+    cursor: pointer;
+    margin-right: 4px;
+    transition: color 0.2s, border-color 0.2s;
+    user-select: none;
+  }
+  .chip.active {
+    font-weight: 600;
+    color: var(--brown-dark);
+    border-bottom: 1.5px solid var(--brown-dark);
+  }
+
+  /* 양초 영역 */
+  .candle-area {
+    width: 100%;
+    height: 300px;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .candle-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: absolute;
+    bottom: 32px;
+  }
+
+  /* 불꽃 */
+  .flame-wrap {
+    height: 54px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: -2px;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    position: relative;
+  }
+  .flame-wrap.on { opacity: 1; }
+
+  .fo { animation: fo 1s ease-in-out infinite alternate; transform-origin: 9px 30px; }
+  .fi { animation: fi 0.8s ease-in-out infinite alternate-reverse; transform-origin: 9px 27px; }
+  .flame-wrap.warning .fo { animation: fw 0.38s ease-in-out infinite alternate; transform-origin: 9px 30px; }
+  .flame-wrap.warning .fi { animation: fwi 0.32s ease-in-out infinite alternate-reverse; transform-origin: 9px 27px; }
+  .flame-wrap.paused .fo,
+  .flame-wrap.paused .fi { animation-play-state: paused; opacity: 0.4; }
+
+  @keyframes fo  { 0%{transform:scaleX(1) scaleY(1)} 40%{transform:scaleX(.92) scaleY(1.05)} 100%{transform:scaleX(1.06) scaleY(.96)} }
+  @keyframes fi  { 0%{transform:scaleX(1) scaleY(1)} 50%{transform:scaleX(.88) scaleY(1.06)} 100%{transform:scaleX(1.08) scaleY(.94)} }
+  @keyframes fw  { 0%{transform:scaleX(.78) scaleY(1.14) rotate(-5deg)} 50%{transform:scaleX(1.14) scaleY(.86) rotate(4deg)} 100%{transform:scaleX(.84) scaleY(1.1) rotate(-3deg)} }
+  @keyframes fwi { 0%{transform:scaleX(.72) scaleY(1.18) rotate(4deg)} 50%{transform:scaleX(1.18) scaleY(.8) rotate(-5deg)} 100%{transform:scaleX(.8) scaleY(1.12) rotate(3deg)} }
+
+  /* 연기 */
+  .smoke-container {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .smoke-container.on { animation: smoke-fade-in 0.4s ease forwards; }
+  @keyframes smoke-fade-in { to { opacity: 1; } }
+
+  .smoke-strand {
+    position: absolute;
+    bottom: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: rgba(160,140,120,0.35);
+  }
+  .smoke-strand:nth-child(1) { left: 4px;  animation: s1 2.4s ease-out infinite; }
+  .smoke-strand:nth-child(2) { left: 10px; animation: s2 2.8s ease-out infinite 0.4s; }
+  .smoke-strand:nth-child(3) { left: 7px;  animation: s3 3.2s ease-out infinite 0.9s; }
+
+  @keyframes s1 {
+    0%   { height:0;   opacity:.5; transform:translateY(0)   translateX(0)   scaleX(1); }
+    40%  { height:30px;opacity:.3; transform:translateY(-30px) translateX(-4px) scaleX(1.3); }
+    100% { height:60px;opacity:0;  transform:translateY(-70px) translateX(3px)  scaleX(2); }
+  }
+  @keyframes s2 {
+    0%   { height:0;   opacity:.4; transform:translateY(0)   translateX(0)   scaleX(1); }
+    40%  { height:25px;opacity:.25;transform:translateY(-25px) translateX(5px)  scaleX(1.4); }
+    100% { height:55px;opacity:0;  transform:translateY(-65px) translateX(-3px) scaleX(1.8); }
+  }
+  @keyframes s3 {
+    0%   { height:0;   opacity:.35;transform:translateY(0)   translateX(0)   scaleX(1); }
+    40%  { height:20px;opacity:.2; transform:translateY(-20px) translateX(-3px) scaleX(1.5); }
+    100% { height:50px;opacity:0;  transform:translateY(-60px) translateX(4px)  scaleX(2.2); }
+  }
+
+  /* 파티클 */
+  .particle {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #FF9D3D;
+    opacity: 0;
+    pointer-events: none;
+  }
+  @keyframes p1 { 0%{opacity:.8;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(-12px,-22px) scale(0.2)} }
+  @keyframes p2 { 0%{opacity:.7;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(10px,-18px) scale(0.2)} }
+  @keyframes p3 { 0%{opacity:.9;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(-6px,-26px) scale(0.2)} }
+  @keyframes p4 { 0%{opacity:.6;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(14px,-20px) scale(0.2)} }
+  @keyframes p5 { 0%{opacity:.8;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(-9px,-16px) scale(0.2)} }
+
+  .wick {
+    width: 3px; height: 10px;
+    background: #c8a882; border-radius: 2px;
+    margin-bottom: -1px; position: relative; z-index: 2;
+  }
+
+  .candle-body {
+    width: 68px;
+    border-radius: 8px 8px 4px 4px;
+    position: relative; overflow: hidden;
+    transition: height 0.4s linear;
+    background: var(--wax-4);
+  }
+  .candle-wax {
+    position: absolute; inset: 0;
+    background: linear-gradient(to right, var(--wax-1), var(--wax-2) 30%, var(--wax-3) 60%, var(--wax-4));
+  }
+  .candle-shine-1 { position:absolute;top:0;left:10px;width:6px;height:100%;background:rgba(255,255,255,0.25);border-radius:3px; }
+  .candle-shine-2 { position:absolute;top:0;right:14px;width:3px;height:100%;background:rgba(0,0,0,0.06);border-radius:2px; }
+
+  .candle-base-1 { width:82px;height:9px;background:var(--brown-mid);border-radius:4px;margin-top:2px; }
+  .candle-base-2 { width:72px;height:5px;background:#b89870;border-radius:3px;margin-top:2px; }
+
+  /* 숫자 */
+  .pct-display { width:100%;text-align:center;margin-bottom:4px; }
+  .pct-number {
+    font-size:36px;font-weight:600;
+    color:var(--text-primary);
+    letter-spacing:-1px;line-height:1;
+    transition:color 0.4s;
+  }
+  .pct-number.warning { color: var(--warning); }
+  .pct-unit { font-size:14px;font-weight:300;color:var(--text-muted);margin-left:2px; }
+
+  .status {
+    font-size:12px;color:var(--text-hint);
+    font-weight:400;letter-spacing:0.08em;
+    margin-bottom:20px;height:18px;
+    width:100%;text-align:center;
+    transition:color 0.3s;
+  }
+  .status.warning { color: var(--warning); }
+
+  /* 버튼 */
+  .btn-area { width:100%;border-top:0.5px solid var(--border);padding:20px 8px 0; }
+  .btn {
+    width:100%;background:var(--brown-dark);
+    border:none;border-radius:14px;
+    padding:16px 8px;
+    font-family:'Noto Sans KR',sans-serif;
+    font-size:14px;font-weight:600;
+    color:#f5ede0;letter-spacing:0.04em;
+    cursor:pointer;
+    transition:opacity .15s,transform .1s,background .3s;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+  }
+  .btn:active { opacity:.85;transform:scale(.98); }
+  .btn.secondary { background:#7a5030; }
+
+  .bottom-gap { height:8px; }
+
+  /* 소멸 오버레이 */
+  .extinct-overlay {
+    position:absolute;inset:0;
+    border-radius:28px;
+    background:rgba(61,36,16,0.58);
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    opacity:0;pointer-events:none;
+    transition:opacity 0.8s ease;
+  }
+  .extinct-overlay.on { opacity:1;pointer-events:auto; }
+
+  .extinct-modal {
+    background:#fff;
+    border-radius:20px;
+    padding:28px 24px 24px;
+    width:220px;
+    display:flex;flex-direction:column;
+    align-items:center;gap:10px;
+    box-shadow:0 8px 32px rgba(61,36,16,0.25);
+  }
+  .modal-bar { width:32px;height:2px;background:#e8d5b7;border-radius:1px; }
+  .modal-title { font-size:18px;font-weight:600;color:#3d2410;letter-spacing:-0.3px; }
+  .modal-sub { font-size:12px;color:#b0a090;letter-spacing:0.06em;text-align:center; }
+  .modal-btn {
+    width:100%;background:var(--brown-dark);
+    border:none;border-radius:12px;
+    padding:14px 8px;margin-top:4px;
+    font-family:'Noto Sans KR',sans-serif;
+    font-size:13px;font-weight:600;
+    color:#f5ede0;letter-spacing:0.04em;
+    cursor:pointer;
+    transition:opacity .15s,transform .1s;
+  }
+  .modal-btn:active { opacity:.85;transform:scale(.98); }
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <span class="label">Candle Timer</span>
+
+  <div class="chips" id="chips">
+    <div class="chip active" data-sec="60">1분</div>
+    <div class="chip" data-sec="300">5분</div>
+    <div class="chip" data-sec="1500">25분</div>
+    <div class="chip" data-sec="3600">60분</div>
+  </div>
+
+  <div class="candle-area">
+    <div class="candle-stack">
+      <div class="flame-wrap" id="flameWrap">
+        <svg width="22" height="50" viewBox="0 0 18 44" fill="none" style="overflow:visible;">
+          <ellipse cx="9" cy="41" rx="7" ry="3" fill="#ffcd6b" opacity="0.18"/>
+          <path class="fo" d="M9 2 C7 8, 3 14, 5 22 C6 27, 9 30, 9 30 C9 30, 12 27, 13 22 C15 14, 11 8, 9 2Z" fill="#FF9D3D"/>
+          <path class="fi" d="M9 8 C8 12, 6 17, 7 22 C8 25, 9 27, 9 27 C9 27, 10 25, 11 22 C12 17, 10 12, 9 8Z" fill="#FFD966"/>
+        </svg>
+
+        <div class="smoke-container" id="smokeContainer">
+          <div class="smoke-strand"></div>
+          <div class="smoke-strand"></div>
+          <div class="smoke-strand"></div>
+        </div>
+
+        <div class="particle" id="p1" style="left:4px;bottom:48px;"></div>
+        <div class="particle" id="p2" style="left:14px;bottom:44px;"></div>
+        <div class="particle" id="p3" style="left:9px;bottom:50px;"></div>
+        <div class="particle" id="p4" style="left:16px;bottom:46px;"></div>
+        <div class="particle" id="p5" style="left:2px;bottom:42px;"></div>
+      </div>
+
+      <div class="wick"></div>
+      <div class="candle-body" id="candleBody">
+        <div class="candle-wax"></div>
+        <div class="candle-shine-1"></div>
+        <div class="candle-shine-2"></div>
+      </div>
+      <div class="candle-base-1"></div>
+      <div class="candle-base-2"></div>
+    </div>
+  </div>
+
+  <div class="pct-display">
+    <span class="pct-number" id="pctNum">100</span>
+    <span class="pct-unit">%</span>
+  </div>
+  <div class="status" id="statusText">대기 중</div>
+
+  <div class="btn-area">
+    <button class="btn" id="mainBtn">시작하기</button>
+  </div>
+  <div class="bottom-gap"></div>
+
+  <!-- 소멸 오버레이 -->
+  <div class="extinct-overlay" id="extinctOverlay">
+    <div class="extinct-modal">
+      <div class="modal-bar"></div>
+      <div class="modal-title">다 탔어요</div>
+      <div class="modal-sub">촛불이 꺼졌습니다</div>
+      <button class="modal-btn" id="resetBtn">다시 시작하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const MAX_H = 132;
+  const MIN_H = 10;
+  const WARNING_PCT = 20;
+
+  const DURATIONS = { 60:60, 300:300, 1500:1500, 3600:3600 };
+
+  let selectedSec = 60;
+  let pct = 100;
+  let state = 'idle';
+  let timer = null;
+  let particleTimers = [];
+
+  const card           = document.getElementById('card');
+  const chips          = document.getElementById('chips');
+  const flameWrap      = document.getElementById('flameWrap');
+  const candleBody     = document.getElementById('candleBody');
+  const pctNum         = document.getElementById('pctNum');
+  const statusText     = document.getElementById('statusText');
+  const mainBtn        = document.getElementById('mainBtn');
+  const extinctOverlay = document.getElementById('extinctOverlay');
+  const resetBtn       = document.getElementById('resetBtn');
+  const smokeContainer = document.getElementById('smokeContainer');
+  const particles      = [1,2,3,4,5].map(i => document.getElementById('p'+i));
+  const particleAnims  = ['p1','p2','p3','p4','p5'];
+
+  // 칩 선택
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      if (state !== 'idle') return;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      selectedSec = parseInt(chip.dataset.sec);
+      pct = 100;
+      renderCandle();
+    });
+  });
+
+  function renderCandle() {
+    const h = MIN_H + (MAX_H - MIN_H) * (pct / 100);
+    candleBody.style.height = h + 'px';
+    pctNum.textContent = Math.round(pct);
+
+    const isWarn = pct <= WARNING_PCT && state === 'burning';
+    card.classList.toggle('warning', isWarn);
+    flameWrap.classList.toggle('warning', isWarn);
+    pctNum.classList.toggle('warning', isWarn);
+    statusText.classList.toggle('warning', isWarn);
+    if (state === 'burning') statusText.textContent = isWarn ? '거의 다 탔어요' : '연소 중';
+  }
+
+  // 파티클 시작
+  function startParticles() {
+    stopParticles();
+    function fireParticle() {
+      const idx = Math.floor(Math.random() * 5);
+      const p = particles[idx];
+      const anim = particleAnims[idx];
+      p.style.animation = 'none';
+      p.offsetHeight;
+      const dur = 0.8 + Math.random() * 0.6;
+      p.style.animation = `${anim} ${dur}s ease-out forwards`;
+    }
+    fireParticle();
+    const iv = setInterval(() => {
+      if (state !== 'burning') { clearInterval(iv); return; }
+      fireParticle();
+    }, 900 + Math.random() * 600);
+    particleTimers.push(iv);
+  }
+
+  function stopParticles() {
+    particleTimers.forEach(t => clearInterval(t));
+    particleTimers = [];
+    particles.forEach(p => { p.style.animation = 'none'; p.style.opacity = '0'; });
+  }
+
+  function startBurning() {
+    state = 'burning';
+    flameWrap.classList.add('on');
+    flameWrap.classList.remove('paused');
+    smokeContainer.classList.remove('on');
+    chips.classList.add('hidden');
+    mainBtn.textContent = '일시정지';
+    mainBtn.classList.remove('secondary');
+    statusText.textContent = '연소 중';
+    statusText.classList.remove('warning');
+    pctNum.classList.remove('warning');
+    card.classList.remove('warning');
+    startParticles();
+
+    const step = (100 / selectedSec) * 0.1;
+    timer = setInterval(() => {
+      pct -= step;
+      if (pct <= 0) {
+        pct = 0;
+        renderCandle();
+        goExtinct();
+        return;
+      }
+      renderCandle();
+    }, 100);
+  }
+
+  function pauseBurning() {
+    clearInterval(timer);
+    stopParticles();
+    state = 'paused';
+    flameWrap.classList.add('paused');
+    flameWrap.classList.remove('warning');
+    card.classList.remove('warning');
+    pctNum.classList.remove('warning');
+    statusText.classList.remove('warning');
+    mainBtn.textContent = '다시 시작';
+    mainBtn.classList.add('secondary');
+    statusText.textContent = '일시정지';
+  }
+
+  function goExtinct() {
+    clearInterval(timer);
+    stopParticles();
+    state = 'extinct';
+    flameWrap.classList.remove('on', 'warning', 'paused');
+    card.classList.remove('warning');
+    smokeContainer.classList.add('on');
+    setTimeout(() => { extinctOverlay.classList.add('on'); }, 1000);
+  }
+
+  function handleReset() {
+    pct = 100;
+    state = 'idle';
+    clearInterval(timer);
+    stopParticles();
+    extinctOverlay.classList.remove('on');
+    smokeContainer.classList.remove('on');
+    flameWrap.classList.remove('on','warning','paused');
+    card.classList.remove('warning');
+    pctNum.classList.remove('warning');
+    statusText.classList.remove('warning');
+    mainBtn.textContent = '시작하기';
+    mainBtn.classList.remove('secondary');
+    statusText.textContent = '대기 중';
+    chips.classList.remove('hidden');
+    renderCandle();
+  }
+
+  mainBtn.addEventListener('click', () => {
+    if (state === 'idle') startBurning();
+    else if (state === 'burning') pauseBurning();
+    else if (state === 'paused') startBurning();
+  });
+
+  resetBtn.addEventListener('click', handleReset);
+
+  renderCandle();
+</script>
+</body>
+</html>
